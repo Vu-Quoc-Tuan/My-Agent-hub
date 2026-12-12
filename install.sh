@@ -2,7 +2,7 @@
 set -euo pipefail
 
 HUB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-mkdir -p "$HOME/.local/bin" "$HOME/.codex/skills" "$HOME/.codex/agents" \
+mkdir -p "$HUB_DIR/skills" "$HOME/.local/bin" "$HOME/.codex/skills" "$HOME/.codex/agents" \
   "$HOME/.gemini/config" "$HOME/.gemini/config/agents" \
   "$HOME/.config/opencode/plugins" "$HOME/.config/opencode/agents"
 chmod +x "$HUB_DIR/install.sh" "$HUB_DIR/hooks/"*.sh "$HUB_DIR/hooks/git/pre-commit"
@@ -17,6 +17,25 @@ fi
 
 # 2. Git pre-commit toàn cục
 git config --global core.hooksPath "$HUB_DIR/hooks/git"
+
+# 3. Tải các skill ngoài vào skills/ nếu chưa có (chỉ tải khi thiếu, không ghi đè)
+if [ ! -d "$HUB_DIR/skills/diagnosing-bugs" ] || [ ! -d "$HUB_DIR/skills/grill-me" ] || [ ! -d "$HUB_DIR/skills/grilling" ]; then
+  rm -rf /tmp/mp-skills
+  git clone --depth 1 https://github.com/mattpocock/skills /tmp/mp-skills
+  [ -d "$HUB_DIR/skills/diagnosing-bugs" ] || cp -r /tmp/mp-skills/skills/engineering/diagnosing-bugs "$HUB_DIR/skills/"
+  [ -d "$HUB_DIR/skills/grill-me" ] || cp -r /tmp/mp-skills/skills/productivity/grill-me "$HUB_DIR/skills/"
+  [ -d "$HUB_DIR/skills/grilling" ] || cp -r /tmp/mp-skills/skills/productivity/grilling "$HUB_DIR/skills/"
+  rm -rf /tmp/mp-skills
+  echo "[OK] Installed mattpocock skills -> $HUB_DIR/skills/"
+fi
+
+if [ ! -d "$HUB_DIR/skills/impeccable" ]; then
+  rm -rf /tmp/impeccable
+  git clone --depth 1 https://github.com/pbakaus/impeccable /tmp/impeccable
+  cp -r /tmp/impeccable/.agents/skills/impeccable "$HUB_DIR/skills/"
+  rm -rf /tmp/impeccable
+  echo "[OK] Installed impeccable -> $HUB_DIR/skills/impeccable"
+fi
 
 # Hàm symlink: có sẵn file khác thì [SKIP] để tự xử lý
 link_if_free() {
@@ -34,7 +53,7 @@ link_if_free() {
   echo "[LINK] $dst -> $src"
 }
 
-# 3. Symlink AGENTS.md & skills
+# 4. Symlink AGENTS.md & skills
 link_if_free "$HUB_DIR/AGENTS.md" "$HOME/.codex/AGENTS.md"
 link_if_free "$HUB_DIR/AGENTS.md" "$HOME/.gemini/GEMINI.md"
 link_if_free "$HUB_DIR/AGENTS.md" "$HOME/.gemini/config/GEMINI.md"
@@ -44,7 +63,7 @@ for d in "$HUB_DIR/skills"/*; do
   [ -d "$d" ] && link_if_free "$d" "$HOME/.codex/skills/$(basename "$d")"
 done
 
-# 4. Codex hook (~/.codex)
+# 5. Codex hook (~/.codex)
 cat > "$HOME/.codex/agent-hub-hook.py" <<PY
 #!/usr/bin/env python3
 import json, os, re, subprocess, sys
@@ -99,7 +118,7 @@ cat > "$HOME/.codex/hooks.json" <<JSON
 }
 JSON
 
-# 5. agy hook (~/.gemini/config)
+# 6. agy hook (~/.gemini/config)
 cat > "$HOME/.gemini/config/agent-hub-hook.py" <<PY
 #!/usr/bin/env python3
 import json, os, subprocess, sys
@@ -170,7 +189,7 @@ cat > "$HOME/.gemini/config/hooks.json" <<JSON
 }
 JSON
 
-# 6. OpenCode V1 plugin (~/.config/opencode/plugins)
+# 7. OpenCode V1 plugin (~/.config/opencode/plugins)
 cat > "$HOME/.config/opencode/plugins/agent-hub.ts" <<TS
 import type { Plugin } from "@opencode-ai/plugin"
 import { spawnSync } from "node:child_process"
@@ -217,7 +236,7 @@ export const AgentHubPlugin: Plugin = async () => {
 }
 TS
 
-# 7. Sinh subagents từ $HUB_DIR/agents/*.md cho Codex, OpenCode và agy
+# 8. Sinh subagents từ $HUB_DIR/agents/*.md cho Codex, OpenCode và agy
 python3 - "$HUB_DIR/agents" "$HOME" <<'PY'
 import os, re, sys
 

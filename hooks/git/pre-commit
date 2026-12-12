@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HUB_DIR="$(cd "$HOOK_DIR/../.." && pwd)"
+
+if [ "${SKIP_GITLEAKS:-0}" = "1" ]; then
+  echo "WARNING: Bỏ qua gitleaks theo yêu cầu (SKIP_GITLEAKS=1)." >&2
+elif command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --redact --staged --verbose
+else
+  cat >&2 <<'EOF'
+ERROR: Không tìm thấy 'gitleaks' trong PATH — chặn commit để tránh lọt secret.
+  - Cài đặt: https://github.com/gitleaks/gitleaks/releases (hoặc brew/apt/go install)
+  - Bỏ qua tạm thời 1 lần: SKIP_GITLEAKS=1 git commit ...
+EOF
+  exit 1
+fi
+
+"$HUB_DIR/hooks/check-diff.sh"
+
+# Chạy tiếp hook riêng của repo nếu có (hỗ trợ cả git worktree/submodule)
+GIT_COMMON_DIR="$(git rev-parse --git-common-dir 2>/dev/null || true)"
+if [ -n "$GIT_COMMON_DIR" ]; then
+  REPO_HOOK="$GIT_COMMON_DIR/hooks/pre-commit"
+  if [ -x "$REPO_HOOK" ] && [ "$(readlink -f "$REPO_HOOK")" != "$(readlink -f "${BASH_SOURCE[0]}")" ]; then
+    exec "$REPO_HOOK" "$@"
+  fi
+fi

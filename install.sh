@@ -22,11 +22,17 @@ git config --global core.hooksPath "$HUB_DIR/hooks/git"
 if [ ! -d "$HUB_DIR/skills/diagnosing-bugs" ] || [ ! -d "$HUB_DIR/skills/grill-me" ] || [ ! -d "$HUB_DIR/skills/grilling" ]; then
   rm -rf /tmp/mp-skills
   git clone --depth 1 https://github.com/mattpocock/skills /tmp/mp-skills
-  [ -d "$HUB_DIR/skills/diagnosing-bugs" ] || cp -r /tmp/mp-skills/skills/engineering/diagnosing-bugs "$HUB_DIR/skills/"
-  [ -d "$HUB_DIR/skills/grill-me" ] || cp -r /tmp/mp-skills/skills/productivity/grill-me "$HUB_DIR/skills/"
-  [ -d "$HUB_DIR/skills/grilling" ] || cp -r /tmp/mp-skills/skills/productivity/grilling "$HUB_DIR/skills/"
+  for s in diagnosing-bugs grill-me grilling; do
+    [ -d "$HUB_DIR/skills/$s" ] && continue
+    src="$(find /tmp/mp-skills -type d -name "$s" -print -quit)"
+    if [ -n "$src" ]; then
+      cp -r "$src" "$HUB_DIR/skills/"
+    else
+      echo "[WARN] Không thấy skill '$s' trong mattpocock/skills"
+    fi
+  done
   rm -rf /tmp/mp-skills
-  echo "[OK] Installed mattpocock skills -> $HUB_DIR/skills/"
+  echo "[OK] Synced mattpocock skills -> $HUB_DIR/skills/"
 fi
 
 if [ ! -d "$HUB_DIR/skills/impeccable" ]; then
@@ -238,7 +244,7 @@ TS
 
 # 8. Sinh subagents từ $HUB_DIR/agents/*.md cho Codex, OpenCode và agy
 python3 - "$HUB_DIR/agents" "$HOME" <<'PY'
-import os, re, sys
+import json, os, re, sys
 
 src_dir, home = sys.argv[1], sys.argv[2]
 if not os.path.isdir(src_dir):
@@ -265,6 +271,9 @@ def parse_md(path):
     desc = meta.get("description") or DEFAULT_DESC.get(name, "")
     return name, desc, body
 
+def q(s):
+    return json.dumps(s, ensure_ascii=False)
+
 def toml_str(s):
     return '"""\n' + s.replace('\\', '\\\\').replace('"""', '\\"\\"\\"') + '\n"""'
 
@@ -275,21 +284,21 @@ for fn in sorted(os.listdir(src_dir)):
     is_explorer = (name == "repo-explorer")
 
     # Codex: ~/.codex/agents/<name>.toml
-    codex_lines = [f'name = "{name}"', f'description = "{desc}"']
+    codex_lines = [f"name = {q(name)}", f"description = {q(desc)}"]
     if is_explorer:
         codex_lines.append('sandbox_mode = "read-only"')
     codex_lines.append(f"developer_instructions = {toml_str(body)}")
     open(os.path.join(home, ".codex/agents", f"{name}.toml"), "w", encoding="utf-8").write("\n".join(codex_lines) + "\n")
 
     # OpenCode: ~/.config/opencode/agents/<name>.md (V1 frontmatter, chặn edit cho cả hai)
-    oc_fm = f"---\nmode: subagent\ndescription: {desc}\npermission:\n  edit: deny\n---\n\n"
+    oc_fm = f"---\nmode: subagent\ndescription: {q(desc)}\npermission:\n  edit: deny\n---\n\n"
     open(os.path.join(home, ".config/opencode/agents", f"{name}.md"), "w", encoding="utf-8").write(oc_fm + body + "\n")
 
     # agy: ~/.gemini/config/agents/<name>.md
     if is_explorer:
-        agy_fm = f"---\nname: {name}\ndescription: {desc}\nsubagent: true\ntools: [view_file, grep_search]\n---\n\n"
+        agy_fm = f"---\nname: {q(name)}\ndescription: {q(desc)}\nsubagent: true\ntools: [view_file, grep_search]\n---\n\n"
     else:
-        agy_fm = f"---\nname: {name}\ndescription: {desc}\nsubagent: true\ntools: [view_file, grep_search, run_command]\ncommandExecutionPolicy: ask\n---\n\n"
+        agy_fm = f"---\nname: {q(name)}\ndescription: {q(desc)}\nsubagent: true\ntools: [view_file, grep_search, run_command]\ncommandExecutionPolicy: off\n---\n\n"
     open(os.path.join(home, ".gemini/config/agents", f"{name}.md"), "w", encoding="utf-8").write(agy_fm + body + "\n")
 PY
 
